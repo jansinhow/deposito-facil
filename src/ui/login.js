@@ -60,7 +60,7 @@ export function telaPrimeiroAcesso(view, email, aoConcluir) {
       <p class="err" id="d-err" hidden></p>
       <button class="btn primary" id="d-ok">Criar meu depósito</button></div></section>
     <section class="panel"><div class="panel-h"><h3>Sou entregador ou atendente</h3></div><div class="panel-b">
-      <label class="field"><span>Código de convite</span><input type="text" id="c-cod" maxlength="6" autocapitalize="characters" placeholder="Ex.: K7M2QX" style="text-transform:uppercase;letter-spacing:.15em"></label>
+      <label class="field"><span>Código de convite</span><input type="text" id="c-cod" maxlength="8" autocapitalize="characters" placeholder="Ex.: K7M2QX9A" style="text-transform:uppercase;letter-spacing:.15em"></label>
       <label class="field"><span>Seu nome</span><input type="text" id="c-nome" autocomplete="given-name"></label>
       <p class="err" id="c-err" hidden></p>
       <button class="btn" id="c-ok">Entrar no depósito</button></div></section>
@@ -73,7 +73,7 @@ export function telaPrimeiroAcesso(view, email, aoConcluir) {
   }, 'd-err');
   $('#c-ok').onclick = (e) => executar(e.currentTarget, async () => {
     const codigo = $('#c-cod').value.trim(), nome = $('#c-nome').value.trim();
-    if (codigo.length !== 6 || !nome) throw new Error('Digite o código de 6 letras e o seu nome.');
+    if (codigo.length !== 8 || !nome) throw new Error('Digite o código de 8 letras e números e o seu nome.');
     await rpc('entrar_com_convite', { codigo, nome }); aoConcluir();
   }, 'c-err');
   $('#sair').onclick = () => supabase.auth.signOut();
