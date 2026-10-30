@@ -128,3 +128,10 @@ select tst.falha($$select * from criar_pedido_publico('deposito-modelo', '{"nome
   jsonb_build_array(jsonb_build_object('produto_id',(select a from ids),'qtd',1)), 'pix', '', null)$$, 'pedidos em aberto', '6º pedido aberto do mesmo telefone dá erro');
 select tst.falha($$select pegar_pedido((select id from p1))$$, 'permission denied', 'anônimo não chama funções internas');
 reset role;
+
+-- Cardápio público: visitante vê nome do depósito e produtos com preço, sem custo/estoque
+select tst.como(null, 'anon');
+select tst.igual((select count(*) from cardapio_publico('deposito-modelo'))::int, 3, 'cardápio público lista 3 produtos');
+select tst.igual((select deposito_nome from cardapio_publico('deposito-modelo') limit 1), 'Depósito Modelo', 'cardápio traz o nome do depósito');
+select tst.igual((select count(*) from cardapio_publico('nao-existe'))::int, 0, 'slug errado devolve vazio');
+reset role;

@@ -167,6 +167,14 @@ language sql stable security definer set search_path = public as $$
   where p.token_publico = situacao_publica.token
 $$;
 
+create or replace function public.cardapio_publico(slug text)
+returns table(deposito_nome text, produto_id uuid, codigo text, nome text, preco numeric)
+language sql stable security definer set search_path = public as $$
+  select d.nome, p.id, p.codigo, p.nome, p.preco
+  from depositos d join produtos p on p.deposito_id = d.id
+  where d.slug = cardapio_publico.slug order by p.ordem, p.codigo
+$$;
+
 create or replace function public.pegar_pedido(pedido uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare dep uuid;
@@ -308,5 +316,5 @@ grant execute on function public.papel_em(uuid), public.eh_membro(uuid), public.
   public.cancelar_pedido(uuid), public.concluir_entrega(uuid, text, text, boolean), public.receber_fiado(uuid, text),
   public.registrar_carga(uuid, int, numeric, text), public.marcar_vales_repassados(uuid[]), public.registrar_acerto(uuid, uuid, date, numeric)
   to authenticated;
-grant execute on function public.criar_pedido_publico(text, jsonb, jsonb, text, text, text), public.situacao_publica(uuid)
+grant execute on function public.criar_pedido_publico(text, jsonb, jsonb, text, text, text), public.situacao_publica(uuid), public.cardapio_publico(text)
   to anon, authenticated;
