@@ -6,7 +6,7 @@ BIN="${PG_BIN:-/usr/lib/postgresql/16/bin}"
 TMP="$(mktemp -d)"; chmod 777 "$TMP"
 PORTA="${PG_PORT:-55432}"
 como_pg() { if [ "$(id -u)" = 0 ]; then runuser -u postgres -- "$@"; else "$@"; fi; }
-como_pg "$BIN/initdb" -D "$TMP/data" -A trust -U postgres >/dev/null
+como_pg "$BIN/initdb" -D "$TMP/data" -A trust -U postgres -E UTF8 --locale=C.UTF-8 >/dev/null
 como_pg "$BIN/pg_ctl" -D "$TMP/data" -o "-p $PORTA -k $TMP -c timezone=UTC" -l "$TMP/log" -w start >/dev/null
 trap 'como_pg "$BIN/pg_ctl" -D "$TMP/data" -m immediate stop >/dev/null 2>&1; rm -rf "$TMP"' EXIT
 PSQL=(psql -h "$TMP" -p "$PORTA" -U postgres -v ON_ERROR_STOP=1 -q -X)
