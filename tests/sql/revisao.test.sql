@@ -113,3 +113,20 @@ select tst.como(null, 'anon');
 select tst.igual(funcao_de_outro_sistema(), 1, 'função de outro sistema continua acessível');
 select tst.igual((select count(*) from tabela_de_outro_sistema)::int, 0, 'tabela de outro sistema continua acessível');
 reset role;
+
+-- Teste ao vivo: dono sem entregador precisa conseguir concluir venda de balcão / entrega própria
+select tst.como('00000000-0000-0000-0000-0000000000a1');
+create temp table pb as select * from criar_pedido((select dep from ctx), '{"nome":"Balcão","telefone":"21911112222","endereco":"Retirou no balcão","bairro":"C"}',
+  jsonb_build_array(jsonb_build_object('produto_id',(select g from ids),'qtd',1)), 'balcao','dinheiro',null,'',null);
+grant select on pb to authenticated;
+select concluir_entrega((select id from pb), 'dinheiro', null, true);
+select tst.igual((select status from pedidos where id=(select id from pb)), 'entregue', 'dono conclui pedido novo sem entregador');
+reset role;
+select tst.como('00000000-0000-0000-0000-0000000000a1');
+create temp table pn as select * from criar_pedido((select dep from ctx), '{"nome":"Outro","telefone":"21933334444","endereco":"Rua X","bairro":"C"}',
+  jsonb_build_array(jsonb_build_object('produto_id',(select g from ids),'qtd',1)), 'telefone','pix',null,'',null);
+grant select on pn to authenticated;
+reset role;
+select tst.como('00000000-0000-0000-0000-0000000000a3');
+select tst.falha($$select concluir_entrega((select id from pn), 'pix', null, true)$$, 'não está em rota', 'entregador precisa pegar antes de concluir');
+reset role;

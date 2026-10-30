@@ -29,7 +29,8 @@ export function criarBalcao(ctx) {
   function pedidoRow(p) {
     const c = cli(p.cliente_id);
     let act = '';
-    if (p.status === 'novo') act = `<select data-atribuir="${p.id}" aria-label="Escolher entregador"><option value="">Enviar com…</option>${entregadores().map((e) => `<option value="${e.user_id}">${esc(e.nome)}</option>`).join('')}</select>`;
+    if (p.status === 'novo') act = (entregadores().length ? `<select data-atribuir="${p.id}" aria-label="Escolher entregador"><option value="">Enviar com…</option>${entregadores().map((e) => `<option value="${e.user_id}">${esc(e.nome)}</option>`).join('')}</select>` : '')
+      + `<button class="btn sm${entregadores().length ? '' : ' primary'}" data-act="entregar" data-id="${p.id}">Marcar entregue</button>`;
     if (p.status === 'rota') act = `<button class="btn sm primary" data-act="entregar" data-id="${p.id}">Marcar entregue</button>`;
     if (p.status === 'novo' || p.status === 'rota') act += ui.armado === p.id
       ? `<button class="btn sm danger" data-act="cancelar-ok" data-id="${p.id}">Confirmar cancelamento</button>`

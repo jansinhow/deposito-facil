@@ -493,7 +493,10 @@ begin
   select * into p from pedidos where id = pedido for update;
   if p.id is null or public.papel_em(p.deposito_id) is null then raise exception 'Pedido não encontrado.'; end if;
   papel := public._exigir(p.deposito_id, array['dono','atendente','entregador']);
-  if p.status <> 'rota' then raise exception 'Este pedido não está em rota.'; end if;
+  -- Dono/atendente podem concluir um pedido novo direto (venda no balcão ou entrega feita por eles)
+  if not (p.status = 'rota' or (p.status = 'novo' and papel in ('dono','atendente'))) then
+    raise exception 'Este pedido não está em rota.';
+  end if;
   if papel = 'entregador' and p.entregador_id is distinct from auth.uid() then raise exception 'Este pedido não está com você.'; end if;
   if forma not in ('pix','dinheiro','cartao','fiado','gasdopovo') then raise exception 'Forma de pagamento inválida.'; end if;
   select jsonb_agg(jsonb_build_object('produto_id', produto_id, 'qtd', qtd)), sum(qtd) into itens, total_qtd
