@@ -50,9 +50,10 @@ export async function carregarDeposito(depId, papel) {
     gestor ? todos(() => supabase.from('movimentos').select('*').eq('deposito_id', depId).gte('criado_em', desde(120)).order('criado_em')) : [],
     supabase.from('acertos').select('*').eq('deposito_id', depId).gte('dia', desde(40).slice(0, 10)).then(ok),
   ]);
+  const convite = papel === 'dono' ? (await supabase.from('convites').select('codigo').eq('deposito_id', depId).maybeSingle().then(ok))?.codigo : null;
   const vistos = new Set(recentes.map((p) => p.id));
   const pedidos = [...pendentes.filter((p) => !vistos.has(p.id)), ...recentes];
-  return { deposito, produtos, clientes, membros, pedidos, movimentos, acertos };
+  return { deposito, produtos, clientes, membros, pedidos, movimentos, acertos, convite };
 }
 
 export async function localizacoesDoDia(depId) {
@@ -69,13 +70,13 @@ export async function enviarLocalizacao(depId, userId, pos) {
 export const atualizar = async (tabela, id, campos, chave = 'id') => ok(await supabase.from(tabela).update(campos).eq(chave, id).select());
 export const inserir = async (tabela, linha) => ok(await supabase.from(tabela).insert(linha));
 
-/** Escuta mudanças do depósito. onMudanca(tabela, payload) é chamado a cada evento. Devolve função para parar. */
-export function assinar(depId, onMudanca) {
+/** Escuta mudanças do depósito. onMudanca(tabela, payload) a cada evento; onStatus(status) quando o canal conecta ou cai. Devolve função para parar. */
+export function assinar(depId, onMudanca, onStatus = () => {}) {
   const canal = supabase.channel('dep-' + depId);
   for (const t of ['pedidos', 'produtos', 'clientes', 'movimentos', 'acertos', 'membros', 'localizacoes', 'depositos']) {
     canal.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: (t === 'depositos' ? 'id' : 'deposito_id') + '=eq.' + depId },
       (payload) => onMudanca(t, payload));
   }
-  canal.subscribe();
+  canal.subscribe((status) => onStatus(status));
   return () => supabase.removeChannel(canal);
 }

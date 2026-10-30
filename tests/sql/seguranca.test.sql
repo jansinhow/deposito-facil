@@ -1,9 +1,9 @@
 -- Depósito A: u1 dono, u3 entregador. Depósito B: u2 dono.
 insert into auth.users(id) values
   ('00000000-0000-0000-0000-0000000000a1'), ('00000000-0000-0000-0000-0000000000b2'), ('00000000-0000-0000-0000-0000000000a3');
-insert into depositos(id, nome, slug, codigo_convite) values
-  ('aaaaaaaa-0000-0000-0000-000000000000', 'Depósito A', 'dep-a', 'AAAAAA'),
-  ('bbbbbbbb-0000-0000-0000-000000000000', 'Depósito B', 'dep-b', 'BBBBBB');
+insert into depositos(id, nome, slug) values
+  ('aaaaaaaa-0000-0000-0000-000000000000', 'Depósito A', 'dep-a'),
+  ('bbbbbbbb-0000-0000-0000-000000000000', 'Depósito B', 'dep-b');
 insert into membros(deposito_id, user_id, papel, nome) values
   ('aaaaaaaa-0000-0000-0000-000000000000', '00000000-0000-0000-0000-0000000000a1', 'dono', 'Ana'),
   ('bbbbbbbb-0000-0000-0000-000000000000', '00000000-0000-0000-0000-0000000000b2', 'dono', 'Beto'),

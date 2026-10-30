@@ -240,3 +240,4 @@ td.r,th.r{text-align:right}
 .deliv .cobrar b{font-size:1.15rem;text-align:right;line-height:1.2}
 a.btn{text-decoration:none;color:var(--fg);display:inline-flex;align-items:center;justify-content:center}
 a.btn.primary{color:var(--on-accent)}
+.aviso{max-width:1240px;margin:12px auto 0;padding:10px 14px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-weight:600}

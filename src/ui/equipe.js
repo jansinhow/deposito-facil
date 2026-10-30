@@ -1,5 +1,5 @@
 // Aba Equipe: código de convite, link do cliente, membros e papéis.
-import { atualizar } from '../lib/dados.js';
+import { atualizar, rpc } from '../lib/dados.js';
 import { supabase } from '../lib/supabase.js';
 import { $$, esc, toast, copiar, executar } from './comum.js';
 
@@ -11,9 +11,12 @@ export function vEquipe(ctx) {
   return `<div class="head"><div><h1>Equipe</h1><p class="muted">Quem usa o sistema neste depósito e como convidar mais gente.</p></div></div>
   <div class="two">
     <section class="panel"><div class="panel-h"><h3>Código de convite</h3></div><div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
-      <span class="big-code">${esc(d.codigo_convite)}</span>
+      ${dono && ctx.dados.convite ? `<span class="big-code">${esc(ctx.dados.convite)}</span>
       <p class="muted" style="margin:0">O entregador cria a conta dele no sistema e digita este código. Ele entra como <b>Entregador</b>; aqui você pode mudar para Atendente.</p>
-      <div class="copybox"><code>${esc(location.origin)}</code><button class="btn sm" data-copiar="${esc(`Para entrar na equipe do ${d.nome}: abra ${location.origin}, crie sua conta e digite o código ${d.codigo_convite}.`)}">Copiar instruções</button></div>
+      <div class="copybox"><code>${esc(location.origin)}</code><button class="btn sm" data-copiar="${esc(`Para entrar na equipe do ${d.nome}: abra ${location.origin}, crie sua conta e digite o código ${ctx.dados.convite}.`)}">Copiar instruções</button></div>
+      <button class="btn sm ghost" id="novo-convite" style="align-self:flex-start">Gerar código novo</button>
+      <small class="muted">Gere um código novo se o atual vazou. O antigo para de funcionar, e quem já está na equipe continua.</small>`
+      : '<p class="muted" style="margin:0">Só o dono do depósito vê o código de convite. Peça a ele para convidar alguém novo.</p>'}
     </div></section>
     <section class="panel"><div class="panel-h"><h3>Link de pedidos para clientes</h3></div><div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
       <p class="muted" style="margin:0">Mande no WhatsApp, coloque no Instagram ou num adesivo. O pedido cai direto na fila.</p>
@@ -35,7 +38,9 @@ export function vEquipe(ctx) {
 export function montarEquipe(ctx) {
   $$('[data-copiar]').forEach((b) => (b.onclick = () => copiar(b.dataset.copiar)));
   $$('[data-papel]').forEach((s) => (s.onchange = () => executar(s, async () => {
-    await atualizar('membros', s.dataset.papel, { papel: s.value }, 'user_id'); toast('Papel atualizado'); await ctx.recarregar(); })));
+    await rpc('definir_papel', { usuario: s.dataset.papel, papel: s.value }); toast('Papel atualizado'); await ctx.recarregar(); })));
+  const nc = document.getElementById('novo-convite');
+  if (nc) nc.onclick = () => executar(nc, async () => { await rpc('gerar_novo_convite', { dep: ctx.dados.deposito.id }); toast('Código novo gerado'); await ctx.recarregar(); });
   $$('[data-remover]').forEach((b) => (b.onclick = () => { ctx.armadoRemover = b.dataset.remover; ctx.render(); }));
   $$('[data-remover-ok]').forEach((b) => (b.onclick = () => executar(b, async () => {
     const { error } = await supabase.from('membros').delete().eq('user_id', b.dataset.removerOk); if (error) throw new Error(error.message);

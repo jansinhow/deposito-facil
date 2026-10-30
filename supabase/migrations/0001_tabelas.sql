@@ -6,9 +6,22 @@ create table if not exists public.depositos (
   nome text not null check (length(trim(nome)) between 2 and 80),
   slug text not null unique check (slug ~ '^[a-z0-9-]{3,60}$'),
   vale_valor numeric(10,2) not null default 105 check (vale_valor >= 0),
-  codigo_convite text not null unique,
   criado_em timestamptz not null default now()
 );
+
+-- Código de convite fica separado: só o dono enxerga (RLS em 0002)
+create table if not exists public.convites (
+  deposito_id uuid primary key references public.depositos on delete cascade,
+  codigo text not null unique,
+  criado_em timestamptz not null default now()
+);
+-- Atualização de instalações antigas: o código ficava em depositos.codigo_convite
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'depositos' and column_name = 'codigo_convite') then
+    insert into public.convites(deposito_id, codigo) select id, codigo_convite from public.depositos on conflict do nothing;
+    alter table public.depositos drop column codigo_convite;
+  end if;
+end $$;
 
 create table if not exists public.membros (
   deposito_id uuid not null references public.depositos on delete cascade,

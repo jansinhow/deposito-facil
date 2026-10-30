@@ -17,9 +17,10 @@ create or replace function public._slug(txt text) returns text language sql immu
     'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN')), '[^a-z0-9]+', '-', 'g'))
 $$;
 
-create or replace function public._codigo() returns text language sql volatile as $$
+drop function if exists public._codigo();
+create or replace function public._codigo(tamanho int default 8) returns text language sql volatile as $$
   select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::int, 1), '')
-  from generate_series(1, 6)
+  from generate_series(1, tamanho)
 $$;
 
 -- Equipe ---------------------------------------------------------------
@@ -34,8 +35,9 @@ begin
   if length(base) < 3 then base := 'deposito-' || base; end if;
   s := base;
   while exists (select 1 from depositos where slug = s) loop n := n + 1; s := base || '-' || n; end loop;
-  loop cod := public._codigo(); exit when not exists (select 1 from depositos where codigo_convite = cod); end loop;
-  insert into depositos(nome, slug, codigo_convite) values (trim(nome), s, cod) returning id into dep;
+  insert into depositos(nome, slug) values (trim(nome), s) returning id into dep;
+  loop cod := public._codigo(); exit when not exists (select 1 from convites where codigo = cod); end loop;
+  insert into convites(deposito_id, codigo) values (dep, cod);
   insert into membros(deposito_id, user_id, papel, nome) values (dep, auth.uid(), 'dono', trim(nome_dono));
   insert into produtos(deposito_id, codigo, nome, preco, custo, minimo, ciclo_dias, ordem) values
     (dep, 'P13', 'Gás de cozinha 13 kg', 110, 84, 15, 35, 1),
@@ -50,10 +52,34 @@ declare dep uuid;
 begin
   if auth.uid() is null then raise exception 'Entre na sua conta para continuar'; end if;
   if exists (select 1 from membros where user_id = auth.uid()) then raise exception 'Você já faz parte de um depósito'; end if;
-  select id into dep from depositos where codigo_convite = upper(trim(codigo));
+  select c.deposito_id into dep from convites c where c.codigo = upper(trim(entrar_com_convite.codigo));
   if dep is null then raise exception 'Código de convite não encontrado. Confira com o dono do depósito.'; end if;
   insert into membros(deposito_id, user_id, papel, nome) values (dep, auth.uid(), 'entregador', trim(nome));
   return dep;
+end $$;
+
+create or replace function public.gerar_novo_convite(dep uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare cod text;
+begin
+  perform public._exigir(dep, array['dono']);
+  loop cod := public._codigo(); exit when not exists (select 1 from convites where codigo = cod); end loop;
+  insert into convites(deposito_id, codigo) values (dep, cod)
+  on conflict (deposito_id) do update set codigo = excluded.codigo, criado_em = now();
+  return cod;
+end $$;
+
+create or replace function public.definir_papel(usuario uuid, papel text) returns void
+language plpgsql security definer set search_path = public as $$
+declare dep uuid;
+begin
+  select deposito_id into dep from membros where user_id = auth.uid();
+  if dep is null then raise exception 'Você não faz parte de um depósito'; end if;
+  perform public._exigir(dep, array['dono']);
+  if usuario = auth.uid() then raise exception 'Você não pode mudar seu próprio papel.'; end if;
+  if definir_papel.papel not in ('atendente','entregador') then raise exception 'O papel deve ser atendente ou entregador.'; end if;
+  update membros set papel = definir_papel.papel where user_id = usuario and deposito_id = dep;
+  if not found then raise exception 'Pessoa não encontrada neste depósito.'; end if;
 end $$;
 
 create or replace function public.definir_expediente(ativo boolean) returns void
@@ -83,8 +109,18 @@ begin
   if coalesce(trim(cliente->>'nome'), '') = '' or coalesce(trim(cliente->>'endereco'), '') = '' then
     raise exception 'Preencha nome e endereço para o entregador achar o cliente.';
   end if;
+  if length(cliente->>'nome') > 80 then raise exception 'Nome muito longo (máximo 80 letras).'; end if;
+  if length(cliente->>'telefone') > 30 then raise exception 'Telefone muito longo.'; end if;
+  if length(cliente->>'endereco') > 200 then raise exception 'Endereço muito longo (máximo 200 letras).'; end if;
+  if length(cliente->>'bairro') > 80 then raise exception 'Bairro muito longo.'; end if;
+  if length(obs) > 300 then raise exception 'Observação muito longa (máximo 300 letras).'; end if;
+  if length(vale) > 40 then raise exception 'Código do vale muito longo.'; end if;
   if itens is null or jsonb_typeof(itens) <> 'array' or jsonb_array_length(itens) = 0 then
     raise exception 'Escolha pelo menos um produto.';
+  end if;
+  if jsonb_array_length(itens) > 10 then raise exception 'Escolha no máximo 10 itens por pedido.'; end if;
+  if (select count(distinct e->>'produto_id') from jsonb_array_elements(itens) e) <> jsonb_array_length(itens) then
+    raise exception 'Produto repetido no pedido. Ajuste a quantidade em vez de repetir.';
   end if;
   for it in select * from jsonb_array_elements(itens) loop
     q := (it->>'qtd')::int;
@@ -150,6 +186,9 @@ begin
   if (select count(*) from pedidos p join clientes c on c.id = p.cliente_id
       where p.deposito_id = dep and c.telefone_digitos = tel and p.status in ('novo','rota')) >= 5 then
     raise exception 'Este telefone já tem 5 pedidos em aberto. Ligue para o depósito.';
+  end if;
+  if (select count(*) from pedidos p where p.deposito_id = dep and p.canal = 'link' and p.criado_em > now() - interval '1 hour') >= 60 then
+    raise exception 'Muitos pedidos pelo link agora. Ligue para o depósito.';
   end if;
   if pagamento = 'gasdopovo' and coalesce(trim(vale), '') = '' then
     raise exception 'Digite o código do vale gerado no aplicativo Gás do Povo.';
@@ -304,17 +343,28 @@ begin
   where p.deposito_id = dep and p.entregador_id = entregador and p.status = 'entregue'
     and p.pagamento = 'dinheiro' and public.dia_local(p.entregue_em) = dia;
   insert into acertos(deposito_id, entregador_id, dia, valor, esperado) values (dep, entregador, dia, valor, esperado)
-  on conflict (deposito_id, entregador_id, dia) do update set valor = excluded.valor, esperado = excluded.esperado, criado_em = now();
+  on conflict on constraint acertos_pkey do update set valor = excluded.valor, esperado = excluded.esperado, criado_em = now();
   return esperado;
 end $$;
 
 -- Permissões das funções -------------------------------------------------
-revoke execute on all functions in schema public from public, anon;
+-- No Supabase, toda função nova nasce executável por anon e authenticated. Aqui fechamos uma a uma, só as deste sistema.
+revoke execute on function public._exigir(uuid, text[]), public._slug(text), public._codigo(int), public._validar_gp(uuid, jsonb),
+  public._criar_pedido(uuid, jsonb, jsonb, text, text, uuid, text, text, boolean)
+  from public, anon, authenticated;
+revoke execute on function public.papel_em(uuid), public.eh_membro(uuid), public.eh_gestor(uuid), public.dia_local(timestamptz),
+  public.criar_deposito(text, text), public.entrar_com_convite(text, text), public.gerar_novo_convite(uuid), public.definir_papel(uuid, text),
+  public.definir_expediente(boolean), public.criar_pedido(uuid, jsonb, jsonb, text, text, uuid, text, text), public.pegar_pedido(uuid),
+  public.atribuir_pedido(uuid, uuid), public.cancelar_pedido(uuid), public.concluir_entrega(uuid, text, text, boolean),
+  public.receber_fiado(uuid, text), public.registrar_carga(uuid, int, numeric, text), public.marcar_vales_repassados(uuid[]),
+  public.registrar_acerto(uuid, uuid, date, numeric)
+  from public, anon;
 grant execute on function public.papel_em(uuid), public.eh_membro(uuid), public.eh_gestor(uuid), public.dia_local(timestamptz),
-  public.criar_deposito(text, text), public.entrar_com_convite(text, text), public.definir_expediente(boolean),
-  public.criar_pedido(uuid, jsonb, jsonb, text, text, uuid, text, text), public.pegar_pedido(uuid), public.atribuir_pedido(uuid, uuid),
-  public.cancelar_pedido(uuid), public.concluir_entrega(uuid, text, text, boolean), public.receber_fiado(uuid, text),
-  public.registrar_carga(uuid, int, numeric, text), public.marcar_vales_repassados(uuid[]), public.registrar_acerto(uuid, uuid, date, numeric)
+  public.criar_deposito(text, text), public.entrar_com_convite(text, text), public.gerar_novo_convite(uuid), public.definir_papel(uuid, text),
+  public.definir_expediente(boolean), public.criar_pedido(uuid, jsonb, jsonb, text, text, uuid, text, text), public.pegar_pedido(uuid),
+  public.atribuir_pedido(uuid, uuid), public.cancelar_pedido(uuid), public.concluir_entrega(uuid, text, text, boolean),
+  public.receber_fiado(uuid, text), public.registrar_carga(uuid, int, numeric, text), public.marcar_vales_repassados(uuid[]),
+  public.registrar_acerto(uuid, uuid, date, numeric)
   to authenticated;
 grant execute on function public.criar_pedido_publico(text, jsonb, jsonb, text, text, text), public.situacao_publica(uuid), public.cardapio_publico(text)
   to anon, authenticated;

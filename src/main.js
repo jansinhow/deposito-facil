@@ -7,6 +7,7 @@ import { telaPedir, telaAcompanhar } from './ui/cliente.js';
 import { criarBalcao } from './ui/balcao.js';
 import { criarEntregador } from './ui/entregador.js';
 import { aoNovaPosicao } from './ui/mapa.js';
+import { manterConectado } from './lib/conexao.js';
 
 const view = $('#view');
 const PAPEIS = { dono: 'Dono', atendente: 'Atendente', entregador: 'Entregador' };
@@ -35,7 +36,7 @@ function topo(email) {
   const s = $('#sair'); if (s) s.onclick = async () => { tela?.parar?.(); await supabase.auth.signOut(); };
 }
 
-function limpar() { pararTempoReal?.(); pararTempoReal = null; tela?.parar?.(); tela = null; ctx.dados = null; ctx.papel = null; }
+function limpar() { pararTempoReal?.(); pararTempoReal = null; $('#aviso').hidden = true; tela?.parar?.(); tela = null; ctx.dados = null; ctx.papel = null; }
 
 async function iniciar() {
   if (!configurado) { view.innerHTML = '<div class="auth"><h1>Falta configurar</h1><p class="note">Defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY (arquivo .env ou variáveis de ambiente na Vercel).</p></div>'; return; }
@@ -58,11 +59,15 @@ async function iniciar() {
     tela = v.papel === 'entregador' ? criarEntregador(ctx) : criarBalcao(ctx);
     topo(session.user.email);
     ctx.render();
-    pararTempoReal = assinar(v.depositoId, (tabela, payload) => {
+    const aoEvento = (tabela, payload) => {
       if (tabela === 'localizacoes') { if (payload.eventType === 'INSERT') aoNovaPosicao(payload.new); return; }
       if (tabela === 'membros' && payload.eventType === 'DELETE' && payload.old?.user_id === ctx.userId) { limpar(); return iniciar(); }
       clearTimeout(timerRecarga);
       timerRecarga = setTimeout(() => ctx.recarregar().catch(() => {}), 400);
+    };
+    pararTempoReal = manterConectado((onStatus) => assinar(v.depositoId, aoEvento, onStatus), {
+      onAviso: (m) => { const a = $('#aviso'); a.textContent = m; a.hidden = false; },
+      onVoltou: () => { $('#aviso').hidden = true; ctx.recarregar().catch(() => {}); },
     });
   } catch (e) {
     view.innerHTML = `<div class="auth"><h1>Não foi possível carregar</h1><p class="note">${esc(traduzir(e))}</p><button class="btn primary" onclick="location.reload()">Tentar de novo</button></div>`;

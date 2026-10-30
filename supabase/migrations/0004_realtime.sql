@@ -3,7 +3,7 @@
 do $$
 declare t text;
 begin
-  foreach t in array array['pedidos','produtos','clientes','movimentos','acertos','membros','localizacoes'] loop
+  foreach t in array array['pedidos','produtos','clientes','movimentos','acertos','membros','localizacoes','depositos'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;

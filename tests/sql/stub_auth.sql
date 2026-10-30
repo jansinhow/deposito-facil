@@ -12,6 +12,13 @@ $$;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 create publication supabase_realtime;
+-- Padrão do Supabase: tudo que é criado em public já nasce liberado para anon/authenticated (a RLS é que protege)
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on functions to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
+-- Objetos de "outro sistema" que já existiam no projeto: o instalador não pode mexer neles
+create table public.tabela_de_outro_sistema (id int);
+create function public.funcao_de_outro_sistema() returns int language sql as $$ select 1 $$;
 
 -- Ajudantes de teste
 create schema tst;

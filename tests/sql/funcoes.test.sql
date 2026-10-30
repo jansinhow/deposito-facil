@@ -10,7 +10,7 @@ select tst.igual((select papel from membros where user_id = auth.uid()), 'dono',
 select tst.igual((select slug from depositos), 'deposito-modelo', 'slug sem acento');
 reset role;
 update produtos set cheios = 10, vazios = 0 where codigo = 'P13';
-create temp table conv as select codigo_convite c from depositos;
+create temp table conv as select codigo c from convites;
 grant select on conv to authenticated;
 
 select tst.como('00000000-0000-0000-0000-0000000000a3');

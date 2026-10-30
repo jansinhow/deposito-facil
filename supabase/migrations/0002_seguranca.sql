@@ -13,6 +13,7 @@ language sql stable as $$ select coalesce(public.papel_em(dep) in ('dono','atend
 
 alter table public.depositos    enable row level security;
 alter table public.membros      enable row level security;
+alter table public.convites     enable row level security;
 alter table public.produtos     enable row level security;
 alter table public.clientes     enable row level security;
 alter table public.pedidos      enable row level security;
@@ -29,12 +30,14 @@ create policy dono_edita on public.depositos for update to authenticated
 
 drop policy if exists ler on public.membros;
 create policy ler on public.membros for select to authenticated using (public.eh_membro(deposito_id));
+-- Papel e expediente só mudam pelas funções definir_papel / definir_expediente
 drop policy if exists dono_edita on public.membros;
-create policy dono_edita on public.membros for update to authenticated
-  using (public.papel_em(deposito_id) = 'dono') with check (public.papel_em(deposito_id) = 'dono');
 drop policy if exists dono_remove on public.membros;
 create policy dono_remove on public.membros for delete to authenticated
   using (public.papel_em(deposito_id) = 'dono' and user_id <> auth.uid());
+
+drop policy if exists dono_le on public.convites;
+create policy dono_le on public.convites for select to authenticated using (public.papel_em(deposito_id) = 'dono');
 
 drop policy if exists ler on public.produtos;
 create policy ler on public.produtos for select to authenticated using (public.eh_membro(deposito_id));
@@ -44,20 +47,27 @@ drop policy if exists gestor_edita on public.produtos;
 create policy gestor_edita on public.produtos for update to authenticated
   using (public.eh_gestor(deposito_id)) with check (public.eh_gestor(deposito_id));
 
+-- Entregador só vê clientes dos pedidos que ele enxerga
 drop policy if exists ler on public.clientes;
-create policy ler on public.clientes for select to authenticated using (public.eh_membro(deposito_id));
+create policy ler on public.clientes for select to authenticated using (
+  public.eh_gestor(deposito_id) or exists (select 1 from public.pedidos p where p.cliente_id = clientes.id));
 drop policy if exists gestor_cria on public.clientes;
 create policy gestor_cria on public.clientes for insert to authenticated with check (public.eh_gestor(deposito_id));
 drop policy if exists gestor_edita on public.clientes;
 create policy gestor_edita on public.clientes for update to authenticated
   using (public.eh_gestor(deposito_id)) with check (public.eh_gestor(deposito_id));
 
+-- Entregador vê pedidos livres e os dele; gestor vê todos
 drop policy if exists ler on public.pedidos;
-create policy ler on public.pedidos for select to authenticated using (public.eh_membro(deposito_id));
+create policy ler on public.pedidos for select to authenticated using (
+  public.eh_gestor(deposito_id)
+  or (public.papel_em(deposito_id) = 'entregador' and (status = 'novo' or entregador_id = auth.uid())));
 drop policy if exists ler on public.pedido_itens;
-create policy ler on public.pedido_itens for select to authenticated using (public.eh_membro(deposito_id));
+create policy ler on public.pedido_itens for select to authenticated using (
+  public.eh_gestor(deposito_id) or exists (select 1 from public.pedidos p where p.id = pedido_itens.pedido_id));
 drop policy if exists ler on public.acertos;
-create policy ler on public.acertos for select to authenticated using (public.eh_membro(deposito_id));
+create policy ler on public.acertos for select to authenticated using (
+  public.eh_gestor(deposito_id) or entregador_id = auth.uid());
 
 drop policy if exists gestor_le on public.movimentos;
 create policy gestor_le on public.movimentos for select to authenticated using (public.eh_gestor(deposito_id));
@@ -73,8 +83,11 @@ create policy entregador_envia on public.localizacoes for insert to authenticate
     select 1 from public.membros m
     where m.deposito_id = localizacoes.deposito_id and m.user_id = auth.uid() and m.expediente_ativo));
 
--- Permissões explícitas (não depende do padrão do projeto)
+-- Permissões explícitas, só nas tabelas deste sistema (não mexe em outras tabelas do projeto)
 grant usage on schema public to anon, authenticated;
-revoke all on all tables in schema public from anon;
-grant select, insert, update, delete on all tables in schema public to authenticated;
-grant usage, select on all sequences in schema public to authenticated;
+revoke all on public.depositos, public.convites, public.membros, public.produtos, public.clientes, public.pedidos,
+  public.pedido_itens, public.movimentos, public.acertos, public.localizacoes from anon;
+grant select, insert, update, delete on public.depositos, public.convites, public.membros, public.produtos, public.clientes,
+  public.pedidos, public.pedido_itens, public.movimentos, public.acertos, public.localizacoes to authenticated;
+revoke all on sequence public.pedido_itens_id_seq, public.localizacoes_id_seq from anon;
+grant usage, select on sequence public.pedido_itens_id_seq, public.localizacoes_id_seq to authenticated;
